@@ -87,7 +87,7 @@ public class PdfReceiptService {
             document.add(orgName);
 
             document.add(new Paragraph("49a, Harischandrapuram, Thullur mandal, Guntur district, Andhra pradesh, India", subFont));
-            document.add(new Paragraph("Charitable Tax Registration (12A/80G): Pending Approval", subFont));
+            document.add(new Paragraph("Charitable Tax Registration (12A/80G): Not yet registered", subFont));
             document.add(new Chunk(new LineSeparator(1f, 100f, trustGold, Element.ALIGN_CENTER, -2)));
             document.add(Chunk.NEWLINE);
 
@@ -155,8 +155,8 @@ public class PdfReceiptService {
             document.add(new Paragraph("DONATION RECEIPT STATUS: ACKNOWLEDGEMENT ONLY", noticeBold));
             document.add(new Paragraph(
                 "This receipt serves as a transaction acknowledgement of your donation to K.V.G. Shanmuka Sai Charitable Trust. " +
-                "Please note: The trust has filed applications for the 12A and 80G tax exemption certificates, which are currently " +
-                "pending approval. At present, contributions do not qualify for tax deductions under Section 80G.", noticeFont));
+                "Please note: The trust does not yet hold 12A or 80G registration under the Income-tax Act. " +
+                "At present, contributions do not qualify for tax deductions under Section 80G.", noticeFont));
 
             document.add(Chunk.NEWLINE);
 
