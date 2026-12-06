@@ -51,13 +51,14 @@ public class EmailVerificationService {
         String message = emailTemplateBuilder.buildVerificationEmail(user.getFullName(), verificationLink);
 
         try {
-            emailService.sendEmail(
+            emailService.sendEmailSync(
                     user.getEmail(),
                     "Verify Your Email - KVGS Sai Charitable Trust",
                     message
             );
         } catch (Exception e) {
             System.out.println("Email sending failed: " + e.getMessage());
+            throw new RuntimeException("Failed to send verification email to " + user.getEmail(), e);
         }
     }
     @Transactional
