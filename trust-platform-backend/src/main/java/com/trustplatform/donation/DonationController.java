@@ -43,12 +43,7 @@ public class DonationController {
             Authentication authentication,
             jakarta.servlet.http.HttpServletRequest servletRequest) {
 
-        String remoteIp = servletRequest.getHeader("X-Forwarded-For");
-        if (remoteIp != null && !remoteIp.isBlank()) {
-            remoteIp = remoteIp.split(",")[0].trim();
-        } else {
-            remoteIp = servletRequest.getRemoteAddr();
-        }
+        String remoteIp = com.trustplatform.security.ClientIpResolver.resolve(servletRequest);
 
         boolean isCaptchaValid = turnstileService.verifyToken(request.getTurnstileToken(), remoteIp);
         if (!isCaptchaValid) {

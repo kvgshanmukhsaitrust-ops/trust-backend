@@ -239,12 +239,7 @@ public class GlobalExceptionHandler {
             }
             
             String ipAddress = "127.0.0.1";
-            String xfHeader = request.getHeader("X-Forwarded-For");
-            if (xfHeader != null && !xfHeader.trim().isEmpty()) {
-                ipAddress = xfHeader.split(",")[0].trim();
-            } else {
-                ipAddress = request.getRemoteAddr();
-            }
+            ipAddress = com.trustplatform.security.ClientIpResolver.resolve(request);
             
             // Mask raw credentials to prevent session leaks
             String sanitizedDetails = sanitize(details);
@@ -268,6 +263,21 @@ public class GlobalExceptionHandler {
         String masked = input.replaceAll("(?i)(\"(?:password|passwordConfirm|token|secret|refreshToken|mailPassword|razorpaySecret)\"\\s*:\\s*\")[^\"]+(\")", "$1[MASKED]$2");
         masked = masked.replaceAll("(?i)(\"(?:password|passwordConfirm|token|secret|refreshToken|mailPassword|razorpaySecret)\"\\s*:\\s*)[^,}\\s]+", "$1\"[MASKED]\"");
         return masked;
+    }
+
+    // ==============================
+    // Bad requests that are the caller's mistake, not a server fault
+    // ==============================
+    @ExceptionHandler({
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+            org.springframework.web.bind.MissingServletRequestParameterException.class })
+    public ResponseEntity<ApiResponse<Object>> handleInvalidParameter(Exception ex) {
+        return buildResponse("Invalid or missing request parameter", HttpStatus.BAD_REQUEST);
+    }
+
+    @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Object>> handleMethodNotSupported(Exception ex) {
+        return buildResponse("Method not allowed", HttpStatus.METHOD_NOT_ALLOWED);
     }
 
     // ==============================

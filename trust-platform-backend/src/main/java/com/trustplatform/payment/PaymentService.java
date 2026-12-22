@@ -116,7 +116,7 @@ public class PaymentService {
     @Transactional
     public synchronized void verifyPayment(VerifyPaymentRequest request) throws Exception {
 
-        Donation donation = donationRepository.findById(request.getDonationId())
+        Donation donation = donationRepository.findByIdForUpdate(request.getDonationId())
                 .orElseThrow(() -> new ResourceNotFoundException("Donation not found"));
 
         validateDonationOwnership(donation);
@@ -391,7 +391,7 @@ public class PaymentService {
     // ===============================
     @Transactional
     public synchronized void refundDonation(Long donationId, String reason) throws Exception {
-        Donation donation = donationRepository.findById(donationId)
+        Donation donation = donationRepository.findByIdForUpdate(donationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Donation not found: " + donationId));
 
         // SAFETY GATE 1: Only SUCCESS donations can be refunded
@@ -448,6 +448,14 @@ public class PaymentService {
                 .metadata("{\"event\":\"ADMIN_REFUND_PROCESSED\",\"isMock\":" + isMock + "}")
                 .build();
         paymentTransactionRepository.save(tx);
+
+        try {
+            emailService.sendEmail(donation.getDonorEmail(), "Donation Refunded - KVGS Sai Trust",
+                    emailTemplateBuilder.buildDonationRefundEmail(donation.getDonorName(),
+                            donation.getAmount().doubleValue(), String.valueOf(donation.getId()), reason));
+        } catch (Exception e) {
+            log.error("[PaymentService] Refund email dispatch failed: {}", e.getMessage());
+        }
 
         // Notify admins and donor
         try {

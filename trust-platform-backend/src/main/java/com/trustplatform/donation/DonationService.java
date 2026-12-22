@@ -241,10 +241,14 @@ public class DonationService {
         
         Donation donation = null;
         if (gatewayOrderId != null) {
-            donation = donationRepository.findByGatewayOrderId(gatewayOrderId).orElse(null);
+            donation = donationRepository.findByGatewayOrderIdForUpdate(gatewayOrderId).orElse(null);
         }
 
         if (donation == null) {
+            if (donationRepository.existsByTransactionId(transactionId)) {
+                log.info("[DonationService] Payment {} is already recorded. Skipping.", transactionId);
+                return;
+            }
             if (payerEmail == null || payerEmail.isBlank()) {
                 // Cannot attribute a payment we have no record of and no email for: surface it, don't swallow it
                 throw new IllegalStateException("Captured payment " + transactionId + " matches no donation and has no payer email");
@@ -267,14 +271,16 @@ public class DonationService {
                 donation.setDonorName(userOpt.get().getFullName());
             }
         } else {
-            if (donation.getStatus() != DonationStatus.SUCCESS) {
+            // A repeated event must not turn a refunded donation back into a paid one
+            if (donation.getStatus() != DonationStatus.SUCCESS && donation.getStatus() != DonationStatus.REFUNDED) {
                 donation.setStatus(DonationStatus.SUCCESS);
                 donation.setTransactionId(transactionId);
+                donation.setErrorDetails(null);
                 donation.setReceiptNumber("REC-" + System.currentTimeMillis());
                 donation.setPaymentMethod("Razorpay Webhook");
                 donation.setGatewayResponse("WEBHOOK_CONFIRMED_CAPTURED");
             } else {
-                log.info("[DonationService] Webhook duplicate check: Donation id={} is already SUCCESS. Skipping processing.", donation.getId());
+                log.info("[DonationService] Webhook duplicate check: Donation id={} is already {}. Skipping processing.", donation.getId(), donation.getStatus());
                 return;
             }
         }
@@ -296,13 +302,15 @@ public class DonationService {
         triggerSuccessNotifications(donation);
     }
 
+    public static final String ABANDONED_CHECKOUT = "Checkout was not completed";
+
     /** Checkout was opened but never paid: stop showing it as PROCESSING. */
     @Transactional
     public void markAbandoned(Long donationId) {
-        donationRepository.findById(donationId).ifPresent(d -> {
+        donationRepository.findByIdForUpdate(donationId).ifPresent(d -> {
             if (d.getStatus() == DonationStatus.PROCESSING) {
                 d.setStatus(DonationStatus.FAILED);
-                d.setErrorDetails("Checkout was not completed");
+                d.setErrorDetails(ABANDONED_CHECKOUT);
                 donationRepository.save(d);
             }
         });

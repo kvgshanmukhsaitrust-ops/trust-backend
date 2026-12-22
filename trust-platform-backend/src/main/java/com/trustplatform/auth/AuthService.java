@@ -76,6 +76,7 @@ public class AuthService {
     @Transactional
     public User oauthProvision(String email, String name) {
         return userRepository.findByEmail(email)
+                .map(this::claimUnverifiedAccount)
                 .orElseGet(() -> {
                     User user = User.builder()
                             .email(email)
@@ -95,6 +96,21 @@ public class AuthService {
                     }
                     return saved;
                 });
+    }
+
+    /**
+     * Password signup does not prove who owns the email, but Google does. The first time the owner signs in with
+     * Google, drop the old password and sessions, in case somebody else registered their address. The owner can
+     * set a password again with "Forgot password". Admins cannot self-register, so they are left alone.
+     */
+    private User claimUnverifiedAccount(User user) {
+        if (user.getAuthProvider() == com.trustplatform.user.AuthProvider.LOCAL && user.getRole() != Role.ADMIN) {
+            user.setPassword(passwordEncoder.encode(java.util.UUID.randomUUID().toString()));
+            user.setAuthProvider(com.trustplatform.user.AuthProvider.GOOGLE);
+            userRepository.save(user);
+            refreshTokenService.revokeAllForUser(user.getId());
+        }
+        return user;
     }
 
     @Transactional

@@ -54,7 +54,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         }
 
         String routeType = getRouteType(request);
-        String ip = resolveIp(request);
+        String ip = ClientIpResolver.resolve(request);
         String key = ip + ":" + routeType;
 
         Bucket bucket = buckets.computeIfAbsent(key, k -> createBucketForRoute(routeType));
@@ -116,7 +116,11 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         if (uri.equals("/api/payments/verify")) {
             return "VERIFY";
         }
-        return "AUTH";
+        // Each sign-in action has its own allowance, so a page's background session checks never lock a visitor out
+        if (uri.equals("/api/auth/login")) return "LOGIN";
+        if (uri.equals("/api/auth/register")) return "REGISTER";
+        if (uri.equals("/api/auth/forgot-password") || uri.equals("/api/auth/reset-password")) return "PASSWORD";
+        return "SESSION";
     }
 
     private Bucket createBucketForRoute(String routeType) {
@@ -124,7 +128,11 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         int refill = refillTokens;
         int seconds = refillSeconds;
 
-        if ("DONATION".equals(routeType)) {
+        if ("SESSION".equals(routeType)) { // /me, /refresh, /logout
+            cap = 60;
+            refill = 60;
+            seconds = 60;
+        } else if ("DONATION".equals(routeType)) {
             cap = donationCapacity;
             refill = donationCapacity;
             seconds = 60;
@@ -139,13 +147,5 @@ public class RateLimitingFilter extends OncePerRequestFilter {
                         Refill.greedy(refill,
                                 Duration.ofSeconds(seconds))))
                 .build();
-    }
-
-    private String resolveIp(HttpServletRequest request) {
-        String xff = request.getHeader("X-Forwarded-For");
-        if (xff != null && !xff.isBlank()) return xff.split(",")[0].trim();
-        String xri = request.getHeader("X-Real-IP");
-        if (xri != null && !xri.isBlank()) return xri.trim();
-        return request.getRemoteAddr();
     }
 }

@@ -20,6 +20,21 @@ public interface DonationRepository extends JpaRepository<Donation, Long> {
 
     Optional<Donation> findByGatewayOrderId(String gatewayOrderId);
 
+    boolean existsByTransactionId(String transactionId);
+
+    /** Row-locked reads: the browser callback, the webhook and the reconciliation job may confirm one payment at the same moment. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("SELECT d FROM Donation d WHERE d.id = :id")
+    Optional<Donation> findByIdForUpdate(@org.springframework.data.repository.query.Param("id") Long id);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("SELECT d FROM Donation d WHERE d.gatewayOrderId = :orderId")
+    Optional<Donation> findByGatewayOrderIdForUpdate(@org.springframework.data.repository.query.Param("orderId") String orderId);
+
+    /** Checkouts closed as unpaid (used to catch a payment that arrived late). */
+    List<Donation> findByStatusAndErrorDetailsAndGatewayOrderIdIsNotNullAndCreatedAtAfter(
+            DonationStatus status, String errorDetails, java.time.LocalDateTime after);
+
     Optional<Donation> findByReceiptUuid(String receiptUuid);
 
     /** Donations still waiting on a gateway outcome (used by the payment reconciliation job). */

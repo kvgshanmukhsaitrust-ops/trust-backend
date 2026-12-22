@@ -47,7 +47,14 @@ public class ApiResponseAdvice implements ResponseBodyAdvice<Object> {
 
         // Standardize the response structure
         ApiResponse<Object> apiResponse;
-        if (body == null) {
+        int httpStatus = response instanceof org.springframework.http.server.ServletServerHttpResponse servletResponse
+                ? servletResponse.getServletResponse().getStatus() : 200;
+        if (httpStatus >= 400 && (body == null || body instanceof String)) {
+            String message = body != null ? (String) body
+                    : java.util.Objects.requireNonNullElse(org.springframework.http.HttpStatus.resolve(httpStatus),
+                            org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR).getReasonPhrase();
+            apiResponse = ApiResponse.error(message, httpStatus);
+        } else if (body == null) {
             apiResponse = ApiResponse.success("Operation successful", null);
         } else if (body instanceof ApiErrorResponse legacyError) {
             apiResponse = ApiResponse.error(legacyError.getMessage(), legacyError.getValidationErrors(), legacyError.getStatus());
@@ -59,6 +66,7 @@ public class ApiResponseAdvice implements ResponseBodyAdvice<Object> {
 
         // Special handling for String return type to avoid ClassCastException in StringHttpMessageConverter
         if (body instanceof String) {
+            response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
             try {
                 return objectMapper.writeValueAsString(apiResponse);
             } catch (JsonProcessingException e) {

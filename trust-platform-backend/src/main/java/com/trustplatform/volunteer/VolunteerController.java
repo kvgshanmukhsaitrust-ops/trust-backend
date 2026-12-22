@@ -90,7 +90,7 @@ public class VolunteerController {
     }
 
     @PostMapping("/{id}/check-in")
-    @PreAuthorize("hasAuthority('READ_CONTENT')")
+    @PreAuthorize("hasAuthority('MANAGE_MEMBERS')")
     @AuditAction("VOLUNTEER_CHECK_IN")
     public ResponseEntity<ApiSuccessResponse<VolunteerResponse>> checkIn(@PathVariable Long id) {
         VolunteerResponse response = volunteerService.checkIn(id);
@@ -105,7 +105,7 @@ public class VolunteerController {
     }
 
     @PostMapping("/{id}/check-out")
-    @PreAuthorize("hasAuthority('READ_CONTENT')")
+    @PreAuthorize("hasAuthority('MANAGE_MEMBERS')")
     @AuditAction("VOLUNTEER_CHECK_OUT")
     public ResponseEntity<ApiSuccessResponse<VolunteerResponse>> checkOut(@PathVariable Long id) {
         VolunteerResponse response = volunteerService.checkOut(id);

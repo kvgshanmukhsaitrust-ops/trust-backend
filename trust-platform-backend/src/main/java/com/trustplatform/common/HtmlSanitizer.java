@@ -22,6 +22,10 @@ public class HtmlSanitizer {
         if (html == null) {
             return null;
         }
-        return POLICY.sanitize(html);
+        // The sanitizer also encodes these harmless characters, which then show up as "10&#43;" on the site
+        return POLICY.sanitize(html)
+                .replace("&#43;", "+")
+                .replace("&#61;", "=")
+                .replace("&#64;", "@");
     }
 }

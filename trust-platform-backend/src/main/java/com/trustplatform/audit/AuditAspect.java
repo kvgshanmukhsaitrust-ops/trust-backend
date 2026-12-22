@@ -56,12 +56,7 @@ public class AuditAspect {
             }
             
             // Handle client IP behind proxies (like Cloudflare, ALB)
-            String xfHeader = request.getHeader("X-Forwarded-For");
-            if (xfHeader != null && !xfHeader.trim().isEmpty()) {
-                ipAddress = xfHeader.split(",")[0].trim();
-            } else {
-                ipAddress = request.getRemoteAddr();
-            }
+            ipAddress = com.trustplatform.security.ClientIpResolver.resolve(request);
         }
 
         // 3. Assemble Method Parameter Details (Sanitized)

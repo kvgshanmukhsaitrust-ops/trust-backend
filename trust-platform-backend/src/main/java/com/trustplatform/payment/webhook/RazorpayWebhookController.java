@@ -26,6 +26,7 @@ public class RazorpayWebhookController {
     @PostMapping
     public ResponseEntity<String> handleWebhook(
             @RequestHeader(value = "X-Razorpay-Signature", required = false) String signature,
+            @RequestHeader(value = "X-Razorpay-Event-Id", required = false) String eventIdHeader,
             @RequestBody String payload) {
 
         // Fail closed: with the placeholder secret anyone could compute a valid signature and forge "paid" events
@@ -52,11 +53,10 @@ public class RazorpayWebhookController {
             JsonNode root = objectMapper.readTree(payload);
             
             // Webhook Replay Attack Prevention
-            if (!root.has("id")) {
-                log.error("[RazorpayWebhookController] Webhook payload missing event ID");
-                return ResponseEntity.badRequest().body("Event ID missing");
-            }
-            String eventId = root.get("id").asText();
+            // Razorpay sends the event id in this header, not in the body. The signature doubles as a stable
+            // id for the same payload should the header ever be missing.
+            String eventId = eventIdHeader != null && !eventIdHeader.isBlank()
+                    ? eventIdHeader.trim() : "sig_" + generatedSignature;
             if (processedWebhookEventRepository.existsById(eventId)) {
                 log.warn("[RazorpayWebhookController] Duplicate webhook event detected (Replay Attack Prevention): {}", eventId);
                 return ResponseEntity.ok("Duplicate event - already processed");

@@ -36,6 +36,11 @@ public class PdfReceiptService {
         Donation donation = donationRepository.findById(donationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Donation not found"));
 
+        // A receipt states that money was received, so it only exists for a confirmed payment
+        if (donation.getStatus() != com.trustplatform.donation.DonationStatus.SUCCESS) {
+            throw new com.trustplatform.exception.BadRequestException("A receipt is available only after the payment is confirmed.");
+        }
+
         // If already generated, verify file still exists
         if (donation.getReceiptPdfPath() != null) {
             File existing = new File(donation.getReceiptPdfPath());

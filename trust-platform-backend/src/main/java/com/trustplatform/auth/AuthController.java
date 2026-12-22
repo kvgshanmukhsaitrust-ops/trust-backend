@@ -76,7 +76,6 @@ public class AuthController {
 
         String email = oauth2User.getAttribute("email");
         String name = oauth2User.getAttribute("name");
-        String picture = oauth2User.getAttribute("picture");
 
         if (email == null || email.trim().isEmpty()) {
             response.sendRedirect(getRedirectBaseUrl() + "/login?error=oauth_failed");
@@ -90,32 +89,13 @@ public class AuthController {
             String accessToken = jwtService.generateToken(user);
             com.trustplatform.auth.RefreshToken refreshToken = refreshTokenService.createRefreshToken(user);
 
-            // Fallback avatar handling
-            String avatarUrl = picture;
-            if (avatarUrl == null || avatarUrl.trim().isEmpty()) {
-                avatarUrl = "https://ui-avatars.com/api/?name=" + java.net.URLEncoder.encode(user.getFullName(), java.nio.charset.StandardCharsets.UTF_8) + "&background=B07A3F&color=fff";
-            }
 
-            // Also set HttpOnly cookies as a fallback for same-origin setups
             setCookie(response, accessToken);
             setRefreshCookie(response, refreshToken.getToken());
 
-            // Pass token and user info directly in the redirect URL so the frontend
-            // can store them without needing a cross-origin /auth/me call.
-            // SameSite=Lax cookies are blocked on cross-origin XHR from Vercel -> backend.
-            String encodedToken = java.net.URLEncoder.encode(accessToken, java.nio.charset.StandardCharsets.UTF_8);
-            String encodedName  = java.net.URLEncoder.encode(user.getFullName() != null ? user.getFullName() : "", java.nio.charset.StandardCharsets.UTF_8);
-            String encodedEmail = java.net.URLEncoder.encode(user.getEmail() != null ? user.getEmail() : "", java.nio.charset.StandardCharsets.UTF_8);
-            String encodedRole  = java.net.URLEncoder.encode(user.getRole().name(), java.nio.charset.StandardCharsets.UTF_8);
-
-            String redirectUrl = getRedirectBaseUrl()
-                    + "/login?oauth_success=true"
-                    + "&token=" + encodedToken
-                    + "&name=" + encodedName
-                    + "&email=" + encodedEmail
-                    + "&role=" + encodedRole;
-
-            response.sendRedirect(redirectUrl);
+            // The site exchanges the refresh cookie for its session. Never put the token in the URL: it would end
+            // up in browser history and logs.
+            response.sendRedirect(getRedirectBaseUrl() + "/login?oauth_success=true");
         } catch (Exception e) {
             log.error("Error during Google OAuth authentication redirect processing", e);
             response.sendRedirect(getRedirectBaseUrl() + "/login?error=oauth_failed");

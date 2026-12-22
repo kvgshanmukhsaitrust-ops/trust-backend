@@ -192,6 +192,14 @@ public class EmailTemplateBuilder {
     // ===============================
     // VOLUNTEER APPROVAL EMAIL
     // ===============================
+    public String buildDonationRefundEmail(String donorName, double amount, String donationId, String reason) {
+        String content = """
+                <p>Your donation has been refunded. The money usually reaches your original payment method within 5 to 7 working days.</p>
+                <p><strong>Donation ID:</strong> %s<br><strong>Amount:</strong> ₹%s<br><strong>Reason:</strong> %s</p>
+                """.formatted(esc(donationId), String.format("%,.2f", amount), esc(reason));
+        return buildTemplate(donorName, content, null, null);
+    }
+
     public String buildVolunteerApprovalEmail(String volunteerName, String eventTitle) {
         String content = """
                 <p>Congratulations! Your volunteer application to participate in the event <strong>"%s"</strong> has been approved.</p>
