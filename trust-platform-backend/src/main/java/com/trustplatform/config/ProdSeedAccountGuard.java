@@ -1,5 +1,6 @@
 package com.trustplatform.config;
 
+import com.trustplatform.auth.RefreshTokenService;
 import com.trustplatform.user.AuthProvider;
 import com.trustplatform.user.Role;
 import com.trustplatform.user.User;
@@ -14,6 +15,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Production only. Earlier versions seeded demo accounts with well-known passwords (admin@trust.org / admin123 ...)
@@ -22,8 +24,9 @@ import java.util.Map;
  * On every production start this guard:
  *  1. optionally creates / updates a real administrator from ADMIN_BOOTSTRAP_EMAIL + ADMIN_BOOTSTRAP_PASSWORD
  *     (password of 12+ characters), and
- *  2. deactivates any demo account whose password is still the well-known default. Default ADMIN accounts are
- *     only deactivated when a bootstrap administrator exists, so a deployment can never lock itself out.
+ *  2. retires the demo accounts: no admin role, unusable password, all sessions ended. Demo ADMIN accounts go
+ *     whatever their password is, but only while another active administrator exists, so a deployment can never
+ *     lock itself out. Other demo accounts go only if they still use the well-known password.
  */
 @Slf4j
 @Profile("prod")
@@ -43,6 +46,7 @@ public class ProdSeedAccountGuard implements CommandLineRunner {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final RefreshTokenService refreshTokenService;
 
     @Value("${ADMIN_BOOTSTRAP_EMAIL:}")
     private String bootstrapEmail;
@@ -52,7 +56,6 @@ public class ProdSeedAccountGuard implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        boolean bootstrapReady = false;
         if (bootstrapEmail != null && !bootstrapEmail.isBlank() && bootstrapPassword != null) {
             if (bootstrapPassword.length() < 12) {
                 log.error("[ProdSeedAccountGuard] ADMIN_BOOTSTRAP_PASSWORD must be at least 12 characters: bootstrap admin NOT applied");
@@ -67,24 +70,37 @@ public class ProdSeedAccountGuard implements CommandLineRunner {
                 admin.setRole(Role.ADMIN);
                 admin.setActive(true);
                 userRepository.save(admin);
-                bootstrapReady = true;
                 log.warn("[ProdSeedAccountGuard] Bootstrap administrator {} is active", email);
             }
         }
 
+        boolean realAdminExists = userRepository.findByRole(Role.ADMIN).stream()
+                .anyMatch(a -> a.isActive() && !KNOWN_DEFAULTS.containsKey(a.getEmail().toLowerCase()));
+
         for (Map.Entry<String, String> e : KNOWN_DEFAULTS.entrySet()) {
             User u = userRepository.findByEmail(e.getKey()).orElse(null);
-            if (u == null || !u.isActive()) continue;
-            if (u.getPassword() == null || !passwordEncoder.matches(e.getValue(), u.getPassword())) continue;
+            if (u == null) continue;
 
-            if (u.getRole() == Role.ADMIN && !bootstrapReady) {
-                log.error("[ProdSeedAccountGuard] SECURITY: admin account {} still uses its DEFAULT password and is publicly known. "
-                        + "Set ADMIN_BOOTSTRAP_EMAIL and ADMIN_BOOTSTRAP_PASSWORD (12+ chars) and redeploy: it will be deactivated.", e.getKey());
-                continue;
+            if (u.getRole() == Role.ADMIN) {
+                if (!realAdminExists) {
+                    log.error("[ProdSeedAccountGuard] SECURITY: default admin account {} was NOT removed because there is no other "
+                            + "active administrator. Set ADMIN_BOOTSTRAP_EMAIL and ADMIN_BOOTSTRAP_PASSWORD (12+ chars) and redeploy.", e.getKey());
+                    continue;
+                }
+                retire(u);
+            } else if (u.isActive() && u.getPassword() != null && passwordEncoder.matches(e.getValue(), u.getPassword())) {
+                retire(u);
             }
-            u.setActive(false);
-            userRepository.save(u);
-            log.warn("[ProdSeedAccountGuard] Deactivated demo account {} (default password)", e.getKey());
         }
+    }
+
+    /** Being inactive only blocks new logins, so the role, password and existing sessions have to go as well. */
+    private void retire(User u) {
+        u.setRole(Role.USER);
+        u.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
+        u.setActive(false);
+        userRepository.save(u);
+        refreshTokenService.revokeAllForUser(u.getId());
+        log.warn("[ProdSeedAccountGuard] Retired default account {}", u.getEmail());
     }
 }
