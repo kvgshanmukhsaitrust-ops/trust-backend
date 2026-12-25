@@ -33,7 +33,7 @@ public class PdfReceiptService {
     // GENERATE PDF RECEIPT (or return cached)
     // ===================================
     public String generateOrGetReceipt(Long donationId) throws Exception {
-        Donation donation = donationRepository.findById(donationId)
+        Donation donation = donationRepository.findByIdWithEvent(donationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Donation not found"));
 
         // A receipt states that money was received, so it only exists for a confirmed payment
